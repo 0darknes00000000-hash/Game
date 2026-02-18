@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ashen Crown</title>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3/dist/phaser.js"></script>
+<style>
+body{margin:0;background:black;overflow:hidden;}
+canvas{display:block;margin:auto;image-rendering:pixelated;}
+.btn{
+position:absolute;
+width:70px;height:70px;
+background:rgba(255,255,255,0.2);
+border-radius:15px;
+text-align:center;
+line-height:70px;
+font-size:30px;
+color:white;
+user-select:none;
+}
+</style>
+</head>
+<body>
+
+<div id="left" class="btn" style="bottom:40px;left:20px;">←</div>
+<div id="right" class="btn" style="bottom:40px;left:110px;">→</div>
+<div id="jump" class="btn" style="bottom:40px;right:110px;">↑</div>
+<div id="attack" class="btn" style="bottom:40px;right:20px;">⚔</div>
+
+<script>
+
+class MenuScene extends Phaser.Scene{
+constructor(){super("MenuScene")}
+create(){
+this.add.rectangle(400,300,800,600,0x1a1a2e)
+this.add.text(240,200,"ASHEN CROWN",{font:"40px monospace",fill:"#fff"})
+this.add.text(260,300,"Нажми экран чтобы начать",{font:"20px monospace",fill:"#aaa"})
+this.input.once("pointerdown",()=>this.scene.start("GameScene"))
+}
+}
+
+class GameScene extends Phaser.Scene{
+constructor(){super("GameScene")}
+
+create(){
+
+this.hp=parseInt(localStorage.getItem("hp"))||5
+this.damage=parseInt(localStorage.getItem("damage"))||1
+this.coins=parseInt(localStorage.getItem("coins"))||0
+this.darkness=0
+
+// фон
+this.sky=this.add.rectangle(400,300,800,600,0x87ceeb)
+this.darkOverlay=this.add.rectangle(400,300,800,600,0x330000,0)
+
+// платформы
+this.platforms=this.physics.add.staticGroup()
+this.platforms.create(400,580,null).setSize(800,40).refreshBody()
+
+// игрок
+this.player=this.physics.add.sprite(100,450,null)
+.setDisplaySize(40,60)
+.setTint(0x3366ff)
+this.player.setCollideWorldBounds(true)
+this.physics.add.collider(this.player,this.platforms)
+
+// враг
+this.enemies=this.physics.add.group()
+let enemy=this.enemies.create(600,450,null)
+.setDisplaySize(40,60)
+.setTint(0xaa0000)
+enemy.setVelocityX(-100).setBounce(1).setCollideWorldBounds(true)
+this.physics.add.collider(this.enemies,this.platforms)
+this.physics.add.overlap(this.player,this.enemies,this.hitPlayer,null,this)
+
+// дракон
+this.dragon=this.physics.add.sprite(700,300,null)
+.setDisplaySize(140,90)
+.setTint(0x550000)
+this.dragonHP=20
+this.physics.add.overlap(this.player,this.dragon,this.hitPlayer,null,this)
+
+// огонь
+this.fire=this.add.particles(700,250,null,{
+speed:30,
+scale:{start:0.3,end:0},
+lifespan:700,
+blendMode:"ADD"
+})
+
+// магазин
+this.shopZone=this.add.zone(400,520,120,80)
+this.physics.world.enable(this.shopZone)
+this.shopZone.body.setAllowGravity(false)
+
+this.cursors={left:false,right:false,jump:false,attack:false}
+this.setupButtons()
+
+this.ui=this.add.text(10,10,"",{font:"18px monospace",fill:"#fff"})
+this.updateUI()
+}
+
+setupButtons(){
+const bind=(id,action)=>{
+let el=document.getElementById(id)
+el.ontouchstart=()=>this.cursors[action]=true
+el.ontouchend=()=>this.cursors[action]=false
+}
+bind("left","left")
+bind("right","right")
+bind("jump","jump")
+bind("attack","attack")
+}
+
+hitPlayer(){
+this.hp--
+this.updateUI()
+if(this.hp<=0){
+localStorage.clear()
+this.scene.start("MenuScene")
+}
+}
+
+attack(){
+this.player.setTint(0xffff00)
+this.time.delayedCall(100,()=>this.player.setTint(0x3366ff))
+
+this.enemies.children.iterate(e=>{
+if(e && Phaser.Math.Distance.Between(this.player.x,this.player.y,e.x,e.y)<80){
+e.disableBody(true,true)
+this.coins++
+}
+})
+
+if(Phaser.Math.Distance.Between(this.player.x,this.player.y,this.dragon.x,this.dragon.y)<120){
+this.dragonHP-=this.damage
+if(this.dragonHP<=0){
+localStorage.clear()
+this.scene.start("WinScene")
+}
+}
+
+this.updateUI()
+}
+
+updateUI(){
+this.ui.setText("HP:"+this.hp+"  Coins:"+this.coins+"  DMG:"+this.damage)
+localStorage.setItem("hp",this.hp)
+localStorage.setItem("coins",this.coins)
+localStorage.setItem("damage",this.damage)
+}
+
+update(){
+
+if(this.cursors.left) this.player.setVelocityX(-160)
+else if(this.cursors.right) this.player.setVelocityX(160)
+else this.player.setVelocityX(0)
+
+if(this.cursors.jump && this.player.body.touching.down)
+this.player.setVelocityY(-330)
+
+if(this.cursors.attack){
+this.attack()
+this.cursors.attack=false
+}
+
+if(this.physics.overlap(this.player,this.shopZone)){
+if(this.coins>=5){
+this.coins-=5
+this.damage++
+this.updateUI()
+}
+}
+
+if(this.dragonHP<=10){
+this.darkness+=0.002
+this.darkOverlay.alpha=this.darkness
+}
+
+}
+}
+
+class WinScene extends Phaser.Scene{
+constructor(){super("WinScene")}
+create(){
+this.add.rectangle(400,300,800,600,0x000000)
+this.add.text(250,250,"Дракон повержен!\nПринцесса спасена.",{font:"24px monospace",fill:"#fff"})
+this.add.text(260,350,"Нажми экран для новой игры",{font:"18px monospace",fill:"#aaa"})
+this.input.once("pointerdown",()=>this.scene.start("MenuScene"))
+}
+}
+
+const config={
+type:Phaser.AUTO,
+width:800,
+height:600,
+scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+physics:{default:"arcade",arcade:{gravity:{y:300},debug:false}},
+scene:[MenuScene,GameScene,WinScene]
+}
+
+new Phaser.Game(config)
+
+</script>
+</body>
+</html>
